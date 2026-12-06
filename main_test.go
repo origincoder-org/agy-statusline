@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -637,4 +638,306 @@ func TestHandleVersionFlag(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandleCLIHelp(t *testing.T) {
+	for _, flag := range []string{"-h", "--help"} {
+		t.Run(flag, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			handled, code := handleCLI([]string{flag}, &stdout, &stderr)
+			if !handled || code != 0 {
+				t.Fatalf("handleCLI(%q) = (%v, %d), want (true, 0)", flag, handled, code)
+			}
+			for _, want := range []string{"agy-statusline", "install", "uninstall", "--version", "--help"} {
+				if !strings.Contains(stdout.String(), want) {
+					t.Fatalf("help output missing %q: %s", want, stdout.String())
+				}
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("expected empty stderr, got %q", stderr.String())
+			}
+		})
+	}
+}
+
+func TestFormatStatusLineCommand(t *testing.T) {
+	cases := []struct {
+		name    string
+		exePath string
+		goos    string
+		want    string
+	}{
+		{
+			name:    "windows without spaces",
+			exePath: `C:\Users\dev\.local\bin\agy-statusline.exe`,
+			goos:    "windows",
+			want:    `C:\Users\dev\.local\bin\agy-statusline.exe`,
+		},
+		{
+			name:    "windows with spaces falls back to bare executable without quotes",
+			exePath: `C:\Users\John Doe\.local\bin\agy-statusline.exe`,
+			goos:    "windows",
+			want:    "agy-statusline.exe",
+		},
+		{
+			name:    "darwin without spaces",
+			exePath: "/opt/bin/agy-statusline",
+			goos:    "darwin",
+			want:    "/opt/bin/agy-statusline",
+		},
+		{
+			name:    "linux without spaces",
+			exePath: "/home/dev/.local/bin/agy-statusline",
+			goos:    "linux",
+			want:    "/home/dev/.local/bin/agy-statusline",
+		},
+		{
+			name:    "unix with spaces single-quoted",
+			exePath: "/home/john doe/.local/bin/agy-statusline",
+			goos:    "linux",
+			want:    "'/home/john doe/.local/bin/agy-statusline'",
+		},
+		{
+			name:    "unix with spaces and single quote escaped",
+			exePath: "/home/o'brien/.local/bin/agy statusline",
+			goos:    "darwin",
+			want:    `'/home/o'\''brien/.local/bin/agy statusline'`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := formatStatusLineCommand(tc.exePath, tc.goos)
+			if got != tc.want {
+				t.Fatalf("formatStatusLineCommand(%q, %q) = %q, want %q", tc.exePath, tc.goos, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestInstallAndUninstallSettings(t *testing.T) {
+	t.Run("fresh install creates settings.json from scratch", func(t *testing.T) {
+		home := t.TempDir()
+		var out bytes.Buffer
+		exe := "/home/dev/.local/bin/agy-statusline"
+
+		if err := runInstall(home, exe, "linux", &out); err != nil {
+			t.Fatalf("runInstall failed: %v", err)
+		}
+
+		settingsPath := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+		raw, err := os.ReadFile(settingsPath)
+		if err != nil {
+			t.Fatalf("read settings.json: %v", err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("parse settings.json: %v", err)
+		}
+		sl, ok := doc["statusLine"].(map[string]any)
+		if !ok {
+			t.Fatalf("expected statusLine object, got %T", doc["statusLine"])
+		}
+		if sl["type"] != "command" || sl["command"] != exe || sl["enabled"] != true {
+			t.Fatalf("unexpected statusLine: %+v", sl)
+		}
+		if _, err := os.Stat(settingsPath + ".bak"); !os.IsNotExist(err) {
+			t.Fatalf("did not expect .bak on fresh install")
+		}
+	})
+
+	t.Run("preserves sibling top-level keys and extra statusLine fields with backup", func(t *testing.T) {
+		home := t.TempDir()
+		settingsDir := filepath.Join(home, ".gemini", "antigravity-cli")
+		if err := os.MkdirAll(settingsDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		settingsPath := filepath.Join(settingsDir, "settings.json")
+		initial := `{
+  "model": "Gemini 4 Neon (XHigh)",
+  "permissions": {
+    "allow": ["mcp(test/tool)"]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "old-statusline",
+    "enabled": false,
+    "padding": 2,
+    "stack_with_default": true
+  },
+  "trustedWorkspaces": ["/home/dev/project"],
+  "ui": {
+    "language": "us"
+  }
+}
+`
+		if err := os.WriteFile(settingsPath, []byte(initial), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var out bytes.Buffer
+		exe := "/home/dev/.local/bin/agy-statusline"
+		if err := runInstall(home, exe, "darwin", &out); err != nil {
+			t.Fatalf("runInstall failed: %v", err)
+		}
+
+		// Verify backup contains original file verbatim
+		// (验证备份文件完整保留了改动前的原始内容).
+		bakBytes, err := os.ReadFile(settingsPath + ".bak")
+		if err != nil {
+			t.Fatalf("expected settings.json.bak: %v", err)
+		}
+		if string(bakBytes) != initial {
+			t.Fatalf("backup mismatch:\ngot:  %q\nwant: %q", string(bakBytes), initial)
+		}
+
+		updatedBytes, err := os.ReadFile(settingsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(updatedBytes, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if doc["model"] != "Gemini 4 Neon (XHigh)" {
+			t.Fatalf("model not preserved: %v", doc["model"])
+		}
+		if _, ok := doc["permissions"].(map[string]any); !ok {
+			t.Fatalf("permissions not preserved")
+		}
+		if _, ok := doc["trustedWorkspaces"].([]any); !ok {
+			t.Fatalf("trustedWorkspaces not preserved")
+		}
+		if _, ok := doc["ui"].(map[string]any); !ok {
+			t.Fatalf("ui not preserved")
+		}
+
+		sl := doc["statusLine"].(map[string]any)
+		if sl["command"] != exe || sl["type"] != "command" || sl["enabled"] != true {
+			t.Fatalf("unexpected updated statusLine: %+v", sl)
+		}
+		if sl["padding"] != float64(2) || sl["stack_with_default"] != true {
+			t.Fatalf("extra statusLine fields not preserved: %+v", sl)
+		}
+
+		// Verify uninstall removes only statusLine and preserves sibling fields and legacy caches
+		// (验证卸载仅移除 statusLine，保留其余配置项和历史缓存文件).
+		tmpDir := filepath.Join(home, ".gemini", "tmp")
+		if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		legacyQuota := filepath.Join(tmpDir, "real_quota_cache.json")
+		legacyMeta := filepath.Join(tmpDir, "account_meta_cache.json")
+		if err := os.WriteFile(legacyQuota, []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(legacyMeta, []byte(`{}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var unOut1 bytes.Buffer
+		if err := runUninstall(home, &unOut1); err != nil {
+			t.Fatalf("first runUninstall failed: %v", err)
+		}
+		afterUninstall, err := os.ReadFile(settingsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var docAfter map[string]any
+		if err := json.Unmarshal(afterUninstall, &docAfter); err != nil {
+			t.Fatal(err)
+		}
+		if _, exists := docAfter["statusLine"]; exists {
+			t.Fatalf("statusLine should be removed after uninstall")
+		}
+		if docAfter["model"] != "Gemini 4 Neon (XHigh)" {
+			t.Fatalf("model should remain after uninstall")
+		}
+		if _, err := os.Stat(legacyQuota); err != nil {
+			t.Fatalf("legacy real_quota_cache.json must not be deleted: %v", err)
+		}
+		if _, err := os.Stat(legacyMeta); err != nil {
+			t.Fatalf("legacy account_meta_cache.json must not be deleted: %v", err)
+		}
+
+		// Second uninstall must be idempotent
+		// (验证重复卸载幂等).
+		var unOut2 bytes.Buffer
+		if err := runUninstall(home, &unOut2); err != nil {
+			t.Fatalf("second runUninstall failed: %v", err)
+		}
+		if !strings.Contains(unOut2.String(), "Nothing to uninstall") {
+			t.Fatalf("expected idempotent message, got %q", unOut2.String())
+		}
+	})
+
+	t.Run("corrupt settings.json returns error without overwriting", func(t *testing.T) {
+		home := t.TempDir()
+		settingsDir := filepath.Join(home, ".gemini", "antigravity-cli")
+		if err := os.MkdirAll(settingsDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		settingsPath := filepath.Join(settingsDir, "settings.json")
+		corrupt := `{"model": "broken",`
+		if err := os.WriteFile(settingsPath, []byte(corrupt), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var out bytes.Buffer
+		if err := runInstall(home, "/bin/agy-statusline", "linux", &out); err == nil {
+			t.Fatalf("expected error on corrupt settings.json during install")
+		}
+		if err := runUninstall(home, &out); err == nil {
+			t.Fatalf("expected error on corrupt settings.json during uninstall")
+		}
+
+		got, err := os.ReadFile(settingsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != corrupt {
+			t.Fatalf("corrupt settings.json was modified: got %q, want %q", string(got), corrupt)
+		}
+	})
+
+	t.Run("legacy plugin detection tip respects plugin dir and config.json", func(t *testing.T) {
+		const wantTip = `Tip: Detected antigravity-cli-statusline plugin. Run "agy plugin disable antigravity-cli-statusline" to stop Node.js hooks.`
+
+		// Case 1: absent -> no tip
+		homeAbsent := t.TempDir()
+		var outAbsent bytes.Buffer
+		if err := runInstall(homeAbsent, "/bin/agy-statusline", "linux", &outAbsent); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(outAbsent.String(), wantTip) {
+			t.Fatalf("did not expect plugin tip when plugin dir absent")
+		}
+
+		// Case 2: plugin dir exists and enabled -> tip printed
+		homeActive := t.TempDir()
+		pluginDir := filepath.Join(homeActive, ".gemini", "config", "plugins", "antigravity-cli-statusline")
+		if err := os.MkdirAll(pluginDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var outActive bytes.Buffer
+		if err := runInstall(homeActive, "/bin/agy-statusline", "linux", &outActive); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(outActive.String(), wantTip) {
+			t.Fatalf("expected plugin tip when plugin active, got:\n%s", outActive.String())
+		}
+
+		// Case 3: plugin dir exists but disabled in config.json -> no tip
+		cfgPath := filepath.Join(homeActive, ".gemini", "config", "config.json")
+		if err := os.WriteFile(cfgPath, []byte(`{"plugins":{"antigravity-cli-statusline":{"enabled":false}}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var outDisabled bytes.Buffer
+		if err := runInstall(homeActive, "/bin/agy-statusline", "linux", &outDisabled); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(outDisabled.String(), wantTip) {
+			t.Fatalf("did not expect plugin tip when plugin disabled in config.json, got:\n%s", outDisabled.String())
+		}
+	})
 }
