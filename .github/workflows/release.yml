@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests
+        run: go test -race ./...
+
+      - name: Build release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf dist stage
+          mkdir -p dist stage
+
+          TARGETS=(
+            "darwin arm64"
+            "darwin amd64"
+            "linux amd64"
+            "linux arm64"
+            "windows amd64"
+            "windows arm64"
+          )
+
+          for target in "${TARGETS[@]}"; do
+            read -r os arch <<< "$target"
+            stage_dir="stage/${os}_${arch}"
+            mkdir -p "$stage_dir"
+
+            bin_name="agy-statusline"
+            if [ "$os" = "windows" ]; then
+              bin_name="agy-statusline.exe"
+            fi
+
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build \
+              -trimpath \
+              -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" \
+              -o "${stage_dir}/${bin_name}" .
+
+            if [ "$os" = "windows" ]; then
+              (cd "$stage_dir" && zip -q "../../dist/agy-statusline_${os}_${arch}.zip" "$bin_name")
+            else
+              chmod 0755 "${stage_dir}/${bin_name}"
+              tar -C "$stage_dir" -czf "dist/agy-statusline_${os}_${arch}.tar.gz" "$bin_name"
+            fi
+          done
+
+          (cd dist && sha256sum *.tar.gz *.zip > checksums.txt)
+          ls -lh dist/
+          cat dist/checksums.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/*.tar.gz \
+            dist/*.zip \
+            dist/checksums.txt \
+            --generate-notes \
+            --title "${GITHUB_REF_NAME}"

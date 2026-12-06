@@ -44,60 +44,85 @@ Measured on macOS comparing `agy-statusline` against a typical Node.js statuslin
 
 ## Installation
 
-Requires Go 1.22 or later.
+### Option 1: One-Line Quick Install (Recommended — no Go required)
 
-### Option 1: `go install` (Recommended)
+Prebuilt static binaries are published for **6 platforms** (macOS `arm64`/`amd64`, Linux `amd64`/`arm64`, Windows `amd64`/`arm64`). Both installers verify the release SHA256 checksum against `checksums.txt` and automatically configure `~/.gemini/antigravity-cli/settings.json` (backing up your existing config to `settings.json.bak` first).
+
+**macOS / Linux:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.sh | sh
+```
+
+**Windows (PowerShell 5.1 / PowerShell 7):**
+
+```powershell
+irm https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.ps1 | iex
+```
+
+> **Windows safety**: `install.ps1` adds `%USERPROFILE%\.local\bin` to your User `PATH`, and `agy-statusline install` automatically falls back to bare `agy-statusline.exe` (no quotes) whenever your Windows username contains spaces, avoiding `cmd /c` quote-escaping bugs.
+
+Optional installer environment overrides:
+- `AGY_STATUSLINE_VERSION` — pin a release tag (default: `latest`, e.g. `v0.1.0`)
+- `AGY_STATUSLINE_INSTALL_DIR` — custom install directory (default: `~/.local/bin` or `%USERPROFILE%\.local\bin`)
+
+### Option 2: `go install` (requires Go 1.22+)
 
 ```bash
 go install github.com/origincoder-org/agy-statusline@latest
+agy-statusline install
 ```
 
-Make sure `$(go env GOPATH)/bin` is in your `PATH`, then verify:
-
-```bash
-agy-statusline --version
-```
-
-### Option 2: Build from source
+### Option 3: Build from source (requires Go 1.22+)
 
 ```bash
 git clone https://github.com/origincoder-org/agy-statusline.git
 cd agy-statusline
 mkdir -p ~/.local/bin
 go build -trimpath -ldflags="-s -w -X main.version=v0.1.0" -o ~/.local/bin/agy-statusline .
-~/.local/bin/agy-statusline --version
+~/.local/bin/agy-statusline install
 ```
 
-## Configuration
+## CLI Commands & Configuration
 
-Add or update the `statusLine` block in `~/.gemini/antigravity-cli/settings.json`:
+`agy-statusline` includes built-in management subcommands so you rarely need to edit JSON by hand:
+
+```bash
+agy-statusline install      # Configure statusLine in ~/.gemini/antigravity-cli/settings.json
+agy-statusline uninstall    # Remove statusLine from settings.json (preserves all other keys & caches)
+agy-statusline --version    # Print binary version (-v)
+agy-statusline --help       # Print usage (-h)
+```
+
+Running `agy-statusline install` preserves all existing top-level keys (`model`, `permissions`, `trustedWorkspaces`, `ui`, etc.) and any extra `statusLine` options (`padding`, `stack_with_default`), creates `settings.json.bak` before modifying an existing file, and sets:
 
 ```json
 {
   "statusLine": {
     "type": "command",
-    "command": "agy-statusline",
+    "command": "$HOME/.local/bin/agy-statusline",
     "enabled": true
   }
 }
 ```
 
-> **Path note**: If `agy-statusline` is installed outside your `PATH` (for example in `~/.local/bin/agy-statusline`), either add `~/.local/bin` to your shell `PATH` or specify the full path to the binary in `"command"` (e.g. `"$HOME/.local/bin/agy-statusline"` — expand `$HOME` to your absolute home directory if your platform invokes `command` without shell expansion).
+> **Manual configuration**: If you prefer editing `~/.gemini/antigravity-cli/settings.json` directly, set `"command"` to `"agy-statusline"` (when on `PATH`) or the absolute binary path (expand `$HOME` if your platform invokes `command` without shell expansion).
 
 ### Optional: Disable Node.js statusline plugin hooks
 
-If you previously installed the Node.js `antigravity-cli-statusline` plugin, disable it so its session hooks stop competing for CPU or timing out in the background:
+If you previously installed the Node.js `antigravity-cli-statusline` plugin, `agy-statusline install` will detect it and remind you to disable it so its session hooks stop competing for CPU or timing out in the background:
 
 ```bash
 agy plugin disable antigravity-cli-statusline
 ```
 
-### Rollback
+### Rollback / Uninstall
 
-To restore the previous plugin at any time:
+To remove `agy-statusline` cleanly at any time:
 
-1. Re-enable the plugin (`agy plugin enable antigravity-cli-statusline`) or revert `"statusLine"` in `~/.gemini/antigravity-cli/settings.json`.
-2. Existing cache files (`real_quota_cache.json` and `account_meta_cache.json`) are never modified or deleted by `agy-statusline`.
+1. Run `agy-statusline uninstall` to remove only the `"statusLine"` block from `~/.gemini/antigravity-cli/settings.json`.
+2. Re-enable the previous plugin if desired (`agy plugin enable antigravity-cli-statusline`).
+3. Legacy cache files (`real_quota_cache.json` and `account_meta_cache.json`) are never modified or deleted.
 
 ## How It Works
 

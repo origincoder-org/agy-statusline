@@ -44,60 +44,85 @@ Antigravity CLI（`agy`）会在很短的超时预算内频繁调用状态栏命
 
 ## 安装
 
-需要 Go 1.22 及以上版本。
+### 方式一：一行命令快速安装（推荐，无需安装 Go）
 
-### 方式一：`go install`（推荐）
+官方 Release 提供 **6 个平台**的预编译静态二进制（macOS `arm64`/`amd64`、Linux `amd64`/`arm64`、Windows `amd64`/`arm64`）。安装脚本会自动对照 `checksums.txt` 校验 SHA256，并在备份旧配置（`settings.json.bak`）后自动写入 `~/.gemini/antigravity-cli/settings.json`。
+
+**macOS / Linux：**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.sh | sh
+```
+
+**Windows（PowerShell 5.1 / PowerShell 7）：**
+
+```powershell
+irm https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.ps1 | iex
+```
+
+> **Windows 路径空格安全**：`install.ps1` 会将 `%USERPROFILE%\.local\bin` 加入用户级 `PATH`；当 Windows 用户名包含空格时，`agy-statusline install` 会自动写入不带引号的 `agy-statusline.exe`，规避 `cmd /c` 对双引号转义导致的执行失败。
+
+可选环境变量覆盖：
+- `AGY_STATUSLINE_VERSION` — 指定版本号（默认 `latest`，例如 `v0.1.0`）
+- `AGY_STATUSLINE_INSTALL_DIR` — 自定义安装目录（默认 `~/.local/bin` 或 `%USERPROFILE%\.local\bin`）
+
+### 方式二：`go install`（需要 Go 1.22+）
 
 ```bash
 go install github.com/origincoder-org/agy-statusline@latest
+agy-statusline install
 ```
 
-确保 `$(go env GOPATH)/bin` 已加入 `PATH`，然后验证版本：
-
-```bash
-agy-statusline --version
-```
-
-### 方式二：源码编译
+### 方式三：源码编译（需要 Go 1.22+）
 
 ```bash
 git clone https://github.com/origincoder-org/agy-statusline.git
 cd agy-statusline
 mkdir -p ~/.local/bin
 go build -trimpath -ldflags="-s -w -X main.version=v0.1.0" -o ~/.local/bin/agy-statusline .
-~/.local/bin/agy-statusline --version
+~/.local/bin/agy-statusline install
 ```
 
-## 配置
+## CLI 子命令与配置
 
-在 `~/.gemini/antigravity-cli/settings.json` 中添加或更新 `statusLine` 配置：
+`agy-statusline` 内置配置管理子命令，无需手改 JSON：
+
+```bash
+agy-statusline install      # 自动配置 ~/.gemini/antigravity-cli/settings.json 中的 statusLine
+agy-statusline uninstall    # 仅移除 statusLine，保留其余全部配置与历史缓存
+agy-statusline --version    # 查看二进制版本（-v）
+agy-statusline --help       # 查看使用说明（-h）
+```
+
+执行 `agy-statusline install` 会完整保留 `settings.json` 中其他顶层字段（`model`、`permissions`、`trustedWorkspaces`、`ui` 等）及已有 `statusLine` 附加属性（如 `padding`、`stack_with_default`），修改前自动备份为 `settings.json.bak`，并写入：
 
 ```json
 {
   "statusLine": {
     "type": "command",
-    "command": "agy-statusline",
+    "command": "$HOME/.local/bin/agy-statusline",
     "enabled": true
   }
 }
 ```
 
-> **路径说明**：如果二进制位于 `PATH` 之外（例如 `~/.local/bin/agy-statusline`），请将 `~/.local/bin` 加入 `PATH`，或在 `"command"` 中填写二进制路径（例如 `"$HOME/.local/bin/agy-statusline"`；若所在平台不经由 shell 展开环境变量，请替换为展开后的绝对路径）。
+> **手工配置**：如需手工编辑 `~/.gemini/antigravity-cli/settings.json`，可将 `"command"` 设为 `"agy-statusline"`（已在 `PATH` 中时）或展开后的二进制绝对路径。
 
 ### 可选：关闭旧版 Node.js 状态栏插件钩子
 
-如果此前安装过 Node.js 版 `antigravity-cli-statusline` 插件，建议将其禁用，避免其会话 Hook 继续在后台争抢 CPU 或触发超时：
+如果此前安装过 Node.js 版 `antigravity-cli-statusline` 插件，`agy-statusline install` 会自动检测并给出提示；建议禁用该插件，避免其会话 Hook 在后台争抢 CPU 或触发超时：
 
 ```bash
 agy plugin disable antigravity-cli-statusline
 ```
 
-### 回滚方式
+### 卸载与回滚
 
-如需切回旧插件：
+如需随时移除或切回旧插件：
 
-1. 重新启用插件（`agy plugin enable antigravity-cli-statusline`）或恢复 `~/.gemini/antigravity-cli/settings.json` 中的 `"statusLine"` 配置。
-2. `agy-statusline` 不会修改或删除原有的 `real_quota_cache.json` 和 `account_meta_cache.json` 缓存文件。
+1. 运行 `agy-statusline uninstall`，仅删除 `~/.gemini/antigravity-cli/settings.json` 中的 `"statusLine"` 字段。
+2. 如需恢复旧插件，可执行 `agy plugin enable antigravity-cli-statusline`。
+3. 原有的 `real_quota_cache.json` 和 `account_meta_cache.json` 缓存文件绝不会被修改或删除。
 
 ## 工作原理
 

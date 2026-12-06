@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -138,8 +139,262 @@ func handleVersionFlag(args []string, out io.Writer) bool {
 	return false
 }
 
+func printUsage(out io.Writer) {
+	_, _ = io.WriteString(out, `agy-statusline - ultra-lightweight statusline for Antigravity CLI (agy)
+
+Usage:
+  agy-statusline              Render 3-line ANSI statusline from stdin JSON
+  agy-statusline install      Configure ~/.gemini/antigravity-cli/settings.json
+  agy-statusline uninstall    Remove statusLine from settings.json
+  agy-statusline --version    Print version (`+version+`)
+  agy-statusline --help       Show this help message
+`)
+}
+
+// handleCLI dispatches explicit management flags/subcommands before stdin reading
+// so zero-arg statusline rendering stays zero-overhead and fail-open
+// (在读取 stdin 前分发显式子命令，确保无参状态栏渲染零额外开销并保持严格 fail-open).
+func handleCLI(args []string, stdout, stderr io.Writer) (bool, int) {
+	if len(args) == 0 {
+		return false, 0
+	}
+	if handleVersionFlag(args, stdout) {
+		return true, 0
+	}
+	switch args[0] {
+	case "-h", "--help":
+		printUsage(stdout)
+		return true, 0
+	case "install":
+		homeDir, err := os.UserHomeDir()
+		if err != nil || homeDir == "" {
+			_, _ = fmt.Fprintf(stderr, "error: unable to determine home directory: %v\n", err)
+			return true, 1
+		}
+		exePath, err := os.Executable()
+		if err != nil || exePath == "" {
+			_, _ = fmt.Fprintf(stderr, "error: unable to resolve executable path: %v\n", err)
+			return true, 1
+		}
+		if resolved, err := filepath.EvalSymlinks(exePath); err == nil && resolved != "" {
+			exePath = resolved
+		}
+		if err := runInstall(homeDir, exePath, runtime.GOOS, stdout); err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+			return true, 1
+		}
+		return true, 0
+	case "uninstall":
+		homeDir, err := os.UserHomeDir()
+		if err != nil || homeDir == "" {
+			_, _ = fmt.Fprintf(stderr, "error: unable to determine home directory: %v\n", err)
+			return true, 1
+		}
+		if err := runUninstall(homeDir, stdout); err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
+			return true, 1
+		}
+		return true, 0
+	default:
+		return false, 0
+	}
+}
+
+// formatStatusLineCommand formats the executable path for settings.json statusLine.command;
+// on Windows, paths with spaces fall back to bare agy-statusline.exe (installed on User PATH)
+// to avoid Go exec.Command("cmd", "/c", ...) escaping double quotes as \"
+// (生成 statusLine.command：Windows 路径含空格时改用 PATH 上的裸文件名，避免 cmd /c 转义双引号).
+func formatStatusLineCommand(exePath, goos string) string {
+	trimmed := strings.TrimSpace(exePath)
+	if goos == "windows" {
+		if strings.ContainsAny(trimmed, " \t") {
+			return "agy-statusline.exe"
+		}
+		return trimmed
+	}
+	if strings.ContainsAny(trimmed, " \t") {
+		return "'" + strings.ReplaceAll(trimmed, "'", `'\''`) + "'"
+	}
+	return trimmed
+}
+
+func marshalJSONIndentNoEscape(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func runInstall(homeDir, exePath, goos string, out io.Writer) error {
+	if homeDir == "" {
+		return fmt.Errorf("home directory is empty")
+	}
+	settingsPath := filepath.Join(homeDir, ".gemini", "antigravity-cli", "settings.json")
+	root := make(map[string]json.RawMessage)
+	var origBytes []byte
+	existed := false
+
+	raw, err := os.ReadFile(settingsPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return fmt.Errorf("read %s: %w", settingsPath, err)
+		}
+	} else {
+		existed = true
+		origBytes = raw
+		cleaned := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf}))
+		if err := json.Unmarshal(cleaned, &root); err != nil || root == nil {
+			if err == nil {
+				err = fmt.Errorf("top-level JSON value must be an object")
+			}
+			return fmt.Errorf("invalid JSON in %s (file left untouched): %w", settingsPath, err)
+		}
+	}
+
+	// Preserve any extra keys already inside statusLine (e.g. padding, stack_with_default)
+	// (保留现有 statusLine 内的其他自定义字段，仅更新 type/command/enabled).
+	statusLineMap := make(map[string]json.RawMessage)
+	if existingSL, ok := root["statusLine"]; ok {
+		var parsedSL map[string]json.RawMessage
+		if err := json.Unmarshal(existingSL, &parsedSL); err == nil && parsedSL != nil {
+			statusLineMap = parsedSL
+		}
+	}
+
+	cmd := formatStatusLineCommand(exePath, goos)
+	typeRaw, err := json.Marshal("command")
+	if err != nil {
+		return err
+	}
+	cmdRaw, err := json.Marshal(cmd)
+	if err != nil {
+		return err
+	}
+	enabledRaw, err := json.Marshal(true)
+	if err != nil {
+		return err
+	}
+
+	statusLineMap["type"] = typeRaw
+	statusLineMap["command"] = cmdRaw
+	statusLineMap["enabled"] = enabledRaw
+
+	slRaw, err := json.Marshal(statusLineMap)
+	if err != nil {
+		return err
+	}
+	root["statusLine"] = slRaw
+
+	newBytes, err := marshalJSONIndentNoEscape(root)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", settingsPath, err)
+	}
+
+	// Back up existing settings.json before modifying so users can always restore manually
+	// (修改前先备份旧配置，便于用户随时手工恢复).
+	if existed && !bytes.Equal(origBytes, newBytes) {
+		_ = writeFileAtomic(settingsPath+".bak", origBytes, 0o644)
+	}
+
+	if err := writeFileAtomic(settingsPath, newBytes, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", settingsPath, err)
+	}
+
+	_, _ = fmt.Fprintf(out, "Installed agy-statusline in %s\n", settingsPath)
+	_, _ = fmt.Fprintf(out, "  statusLine.command: %s\n", cmd)
+	if isLegacyStatuslinePluginActive(homeDir) {
+		_, _ = io.WriteString(out, "Tip: Detected antigravity-cli-statusline plugin. Run \"agy plugin disable antigravity-cli-statusline\" to stop Node.js hooks.\n")
+	}
+	_, _ = io.WriteString(out, "Restart agy (or toggle /statusline disable then /statusline enable) to apply.\n")
+	return nil
+}
+
+func runUninstall(homeDir string, out io.Writer) error {
+	if homeDir == "" {
+		return fmt.Errorf("home directory is empty")
+	}
+	settingsPath := filepath.Join(homeDir, ".gemini", "antigravity-cli", "settings.json")
+	raw, err := os.ReadFile(settingsPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			_, _ = fmt.Fprintf(out, "Nothing to uninstall: %s not found.\n", settingsPath)
+			return nil
+		}
+		return fmt.Errorf("read %s: %w", settingsPath, err)
+	}
+
+	cleaned := bytes.TrimSpace(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf}))
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(cleaned, &root); err != nil || root == nil {
+		if err == nil {
+			err = fmt.Errorf("top-level JSON value must be an object")
+		}
+		return fmt.Errorf("invalid JSON in %s (file left untouched): %w", settingsPath, err)
+	}
+
+	if _, exists := root["statusLine"]; !exists {
+		_, _ = fmt.Fprintf(out, "Nothing to uninstall: statusLine is not configured in %s.\n", settingsPath)
+		return nil
+	}
+
+	delete(root, "statusLine")
+	newBytes, err := marshalJSONIndentNoEscape(root)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", settingsPath, err)
+	}
+	if err := writeFileAtomic(settingsPath, newBytes, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", settingsPath, err)
+	}
+
+	_, _ = fmt.Fprintf(out, "Removed statusLine from %s\n", settingsPath)
+	return nil
+}
+
+func isLegacyStatuslinePluginActive(homeDir string) bool {
+	if homeDir == "" {
+		return false
+	}
+	pluginDir := filepath.Join(homeDir, ".gemini", "config", "plugins", "antigravity-cli-statusline")
+	if _, err := os.Stat(pluginDir); err != nil {
+		return false
+	}
+	configPath := filepath.Join(homeDir, ".gemini", "config", "config.json")
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		return true
+	}
+	data = bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})
+	var cfg struct {
+		Plugins map[string]struct {
+			Enabled  *bool `json:"enabled"`
+			Disabled *bool `json:"disabled"`
+		} `json:"plugins"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return true
+	}
+	entry, ok := cfg.Plugins["antigravity-cli-statusline"]
+	if !ok {
+		return true
+	}
+	if entry.Enabled != nil && !*entry.Enabled {
+		return false
+	}
+	if entry.Disabled != nil && *entry.Disabled {
+		return false
+	}
+	return true
+}
+
 func main() {
-	if handleVersionFlag(os.Args[1:], os.Stdout) {
+	if handled, code := handleCLI(os.Args[1:], os.Stdout, os.Stderr); handled {
+		if code != 0 {
+			os.Exit(code)
+		}
 		return
 	}
 
@@ -536,31 +791,56 @@ func readEmailFromCLILogs(homeDir string) string {
 }
 
 func writeCacheAtomic(path string, cache StatusCache) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return
-	}
 	data, err := json.Marshal(cache)
 	if err != nil {
 		return
 	}
-	tmp, err := os.CreateTemp(dir, ".agy_statusline_cache_*.tmp")
+	_ = writeFileAtomic(path, data, 0o644)
+}
+
+// writeFileAtomic writes to a temp file in the destination directory and renames atomically,
+// retrying rename briefly to tolerate transient Windows multi-window file locks
+// (通过同目录临时文件原子替换并做短退避重试，兼容 Windows 多窗口短暂文件锁).
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".agy_statusline_*.tmp")
 	if err != nil {
-		return
+		return err
 	}
 	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-		return
+		return err
 	}
+	_ = tmp.Chmod(perm)
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return
+		return err
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
+
+	backoffs := []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 30 * time.Millisecond}
+	var lastErr error
+	for attempt := 0; attempt <= len(backoffs); attempt++ {
+		if err := os.Rename(tmpPath, path); err == nil {
+			cleanup = false
+			return nil
+		} else {
+			lastErr = err
+		}
+		if attempt < len(backoffs) {
+			time.Sleep(backoffs[attempt])
+		}
 	}
+	return lastErr
 }
 
 func normalizeModelName(s string) string {
