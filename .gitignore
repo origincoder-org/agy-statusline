@@ -1,0 +1,8 @@
+# Compiled binaries
+agy-statusline
+*.exe
+
+# OS & temporary artifacts
+.DS_Store
+*.tmp
+coverage.out
