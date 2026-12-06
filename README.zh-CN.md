@@ -159,6 +159,23 @@ go test -v -race ./...
 printf '{"model":{"display_name":"Gemini 4 Neon (XHigh)"},"email":"dev@example.com","plan_tier":"Google AI Ultra","quota":{"gemini-5h":{"remaining_fraction":0.86,"reset_in_seconds":15180},"gemini-weekly":{"remaining_fraction":0.85,"reset_in_seconds":583200}}}' | agy-statusline
 ```
 
+## 交流群
+
+扫码加入交流群，获取使用支持、问题反馈与版本动态：
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="assets/qq-group.png" alt="QQ 交流群二维码" width="200" /><br />
+      <strong>QQ 交流群</strong>
+    </td>
+    <td align="center">
+      <img src="assets/wechat-group.png" alt="微信交流群二维码" width="200" /><br />
+      <strong>微信交流群</strong>
+    </td>
+  </tr>
+</table>
+
 ## 许可证
 
 [MIT](LICENSE)

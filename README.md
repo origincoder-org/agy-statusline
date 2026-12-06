@@ -159,6 +159,23 @@ Smoke-test locally with sample JSON input:
 printf '{"model":{"display_name":"Gemini 4 Neon (XHigh)"},"email":"dev@example.com","plan_tier":"Google AI Ultra","quota":{"gemini-5h":{"remaining_fraction":0.86,"reset_in_seconds":15180},"gemini-weekly":{"remaining_fraction":0.85,"reset_in_seconds":583200}}}' | agy-statusline
 ```
 
+## Community
+
+Scan to join the community groups for support, feedback, and updates:
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="assets/qq-group.png" alt="QQ Group QR Code" width="200" /><br />
+      <strong>QQ Group</strong>
+    </td>
+    <td align="center">
+      <img src="assets/wechat-group.png" alt="WeChat Group QR Code" width="200" /><br />
+      <strong>WeChat Group</strong>
+    </td>
+  </tr>
+</table>
+
 ## License
 
 [MIT](LICENSE)
