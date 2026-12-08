@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+Maintained by [OriginCoder](https://origincoder.com) · [AGY CLI Setup Guide](https://origincoder.com/guides/antigravity-agy-setup?lang=en)
+
 Ultra-lightweight, zero-dependency Go statusline for Antigravity CLI (`agy`) — ~15ms execution, immune to high-load `signal: killed` timeouts.
 
 ![agy-statusline preview](assets/preview.png)

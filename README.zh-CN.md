@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+由 [OriginCoder](https://origincoder.com) 开源维护 · [AGY CLI 部署与接入教程](https://origincoder.com/guides/antigravity-agy-setup)
+
 面向 Antigravity CLI（`agy`）的超轻量、零依赖 Go 状态栏工具 —— 约 15ms 极速完成，高负载下彻底告别 `signal: killed` 超时。
 
 ![agy-statusline preview](assets/preview.png)
