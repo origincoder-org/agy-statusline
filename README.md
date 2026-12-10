@@ -1,25 +1,39 @@
-# agy-statusline
+# agy-statusline (Go)
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+**Zero-Dependency Go Statusline for Antigravity CLI (`agy`)**
 
-Maintained by [OriginCoder](https://origincoder.com) · [AGY CLI Setup Guide](https://origincoder.com/guides/antigravity-agy-setup?lang=en)
+[English](README.md) | [简体中文](README.zh-CN.md) · [Documentation & Troubleshooting](https://origincoder-org.github.io/agy-statusline/)
 
-Ultra-lightweight, zero-dependency Go statusline for Antigravity CLI (`agy`) — ~15ms execution, immune to high-load `signal: killed` timeouts.
+[![Release](https://img.shields.io/github/v/release/origincoder-org/agy-statusline?display_name=tag)](https://github.com/origincoder-org/agy-statusline/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/origincoder-org/agy-statusline/ci.yml?branch=main&label=CI)](https://github.com/origincoder-org/agy-statusline/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/origincoder-org/agy-statusline)](go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-0ea5e9)](https://origincoder-org.github.io/agy-statusline/)
+
+> **`agy-statusline` (Go)** (`origincoder-org/agy-statusline`) is an open-source, zero-dependency Go statusline for Google Antigravity CLI (`agy`) that replaces Node.js and Bash/`jq` plugins to eliminate `statusline: command failed: signal: killed` and 30-failure auto-disable timeouts under heavy CPU load. Executing in ~15–20 ms with zero runtime dependencies, zero network calls, and zero subprocesses, it ships as prebuilt static binaries for macOS, Linux, and Windows (`amd64`/`arm64`).
 
 ![agy-statusline preview](assets/preview.png)
 
-## Why `agy-statusline`?
+## Why `agy-statusline` (Go)?
 
-Statusline commands in Antigravity CLI (`agy`) are invoked repeatedly on a tight execution budget. Node.js-based statusline plugins frequently get terminated with `SIGKILL` (`signal: killed`) whenever your machine is under heavy CPU or compile load (`go build`, `cargo build`, Docker builds, test suites):
+Antigravity CLI (`agy`) invokes your configured statusline command repeatedly under a tight per-render budget (the Antigravity CLI 5-second statusline timeout). Under heavy CPU or compile contention (`go build`, `cargo build`, Docker builds, full test suites), Node.js or shell/jq statusline scripts frequently exceed the timeout and get terminated with `SIGKILL`:
 
-- **Node.js cold-start overhead**: Booting V8 + resolving an ESM module graph on every render easily crosses 250–400ms under contention.
-- **Background spawns & session hooks**: Spawning child processes, polling RPC endpoints, or running per-invocation plugin hooks compounds CPU contention and triggers hook/statusline timeouts.
+```text
+statusline: command failed: signal: killed
+⚠ Statusline disabled after 30 consecutive failures
+```
 
-`agy-statusline` replaces that entire stack with a **single static Go binary** using only the Go standard library. It reads `agy`'s native JSON payload from `stdin`, merges it with a tiny local cache, and writes 3 lines of true-color ANSI output directly to `stdout` — with **zero network calls, zero subprocesses, and zero background hooks**.
+The root causes are structural:
+
+- **Node.js cold-start & module resolution overhead**: Booting V8 and resolving an ESM module graph on every render easily crosses 245–410 ms under normal load and spikes past the timeout under CPU starvation.
+- **Background spawns, RPC polling & session hooks**: Spawning child processes (`sh`, `jq`, `curl`, runtime wrappers) or running per-turn plugin hooks compounds CPU contention and triggers cascading timeouts.
+- **Unbounded `stdin` pipe hangs**: Scripts that block indefinitely waiting on `stdin` EOF can trigger a `stdin pipe hang` and end up killed by `SIGKILL`.
+
+`agy-statusline` (Go) replaces that entire stack with a **single static Go binary** built exclusively with the Go standard library. It reads `agy`'s native JSON payload from `stdin` (capped by a strict 150 ms timeout), merges it with a tiny atomic local cache, and prints 3 lines of true-color ANSI output directly to `stdout` — with **zero network calls, zero subprocesses, and zero background hooks**.
 
 ## Benchmark Comparison
 
-Measured on macOS comparing `agy-statusline` against a typical Node.js statusline plugin (`antigravity-cli-statusline`):
+Measured on macOS comparing `agy-statusline` (Go) against a typical Node.js statusline plugin (`antigravity-cli-statusline`):
 
 | Metric | `agy-statusline` (Go) | Node.js statusline plugin |
 | :--- | :---: | :---: |
@@ -40,8 +54,8 @@ Measured on macOS comparing `agy-statusline` against a typical Node.js statuslin
   - `>= 25%` — Yellow (`#ffd427`)
   - `< 25%` — Pink/Red (`#ff7daf`)
 - **60-second expiry grace period**: Shows `now` with the last known percentage for up to 60 seconds after a reset timestamp, then cleanly resets to `100%` and `N/A` once the grace window passes.
-- **150ms stdin timeout & strict fail-open**: Never hangs on TTY or stalled pipes, tolerates UTF-8 BOM and corrupt/partial JSON, recovers from unexpected panics, and always exits `0` with 3 clean lines and zero `stderr`.
-- **Write-only-on-change atomic cache**: Persists state to `~/.gemini/tmp/agy_statusline_cache.json` via temporary file + atomic rename only when values actually change, with cross-window jump detection and same-window anti-jitter smoothing.
+- **150 ms stdin timeout & strict fail-open**: Never hangs on TTY or stalled pipes (`stdin pipe hang`), tolerates UTF-8 BOM and corrupt/partial JSON, recovers from unexpected panics, and always exits `0` with 3 clean lines and zero `stderr`.
+- **Write-only-on-change atomic cache**: Persists state to `~/.gemini/tmp/agy_statusline_cache.json` via temporary file + atomic rename (with short retry backoffs for Windows multi-window file locks) only when values actually change, with cross-window jump detection and same-window anti-jitter smoothing.
 - **Seamless migration & email fallback**: Automatically seeds from existing `antigravity-cli-statusline` caches (`~/.gemini/tmp/real_quota_cache.json` and `~/.gemini/tmp/account_meta_cache.json`) on first run, and falls back to `~/.gemini/antigravity-cli/cli.log` / `log/cli-*.log` if account email is missing from `stdin`.
 
 ## Installation
@@ -147,6 +161,43 @@ agy stdin JSON (<= 150ms)
 
 No sockets, no HTTP requests, no child processes, and no external dependencies.
 
+## Troubleshooting & FAQ
+
+### Why do I see `statusline: command failed: signal: killed`?
+
+Antigravity CLI enforces a strict per-render budget (the Antigravity CLI 5-second statusline timeout) and terminates sluggish or hung commands with `SIGKILL` (`signal: killed`). This typically happens for two reasons: (1) a Node.js or Bash/`jq` statusline takes too long to boot or spawn subshells during heavy local builds/tests, or (2) a script hits a `stdin pipe hang` waiting indefinitely for EOF. `agy-statusline` (Go) eliminates both by running as a native ~2.7 MB binary (~15–20 ms) with a hard 150 ms `stdin` read timeout, zero subprocesses, and fail-open `exit 0` behavior.
+
+### How do I recover after `⚠ Statusline disabled after 30 consecutive failures`?
+
+Once `agy` counts 30 consecutive statusline failures, it automatically disables the statusline for the active session. Recover in three steps:
+
+1. Install and register the Go binary via one of the installation commands above (which sets `"enabled": true` in `~/.gemini/antigravity-cli/settings.json`).
+2. If you previously used the Node.js plugin, disable its background hooks:
+   ```bash
+   agy plugin disable antigravity-cli-statusline
+   ```
+3. Inside your running `agy` session, re-enable the statusline with:
+   ```text
+   /statusline enable
+   ```
+   (Or run `/statusline disable` followed by `/statusline enable`, or restart `agy`.)
+
+### How does `agy-statusline` (Go) differ from Node.js or Bash/`jq` statuslines?
+
+`origincoder-org/agy-statusline` is a standalone Go standard-library binary rather than a Node.js plugin or shell/`jq` script. Compared to Node.js statuslines (such as `antigravity-cli-statusline`), it cuts wall-clock latency under load from ~245–410 ms down to ~15–20 ms, spawns 0 child processes, requires 0 external tools (`node`, `jq`, `curl`), registers 0 background session hooks, and handles cross-platform setup (`install`/`uninstall`) directly inside the binary.
+
+### Does `agy-statusline` make any network requests or collect telemetry?
+
+No. `agy-statusline` makes **zero network requests**, opens zero sockets, and collects zero telemetry. Every byte of quota and account data comes directly from `agy`'s `stdin` JSON payload, the local cache file `~/.gemini/tmp/agy_statusline_cache.json`, or (only when email is absent from `stdin`) a local read-only fallback scan of `~/.gemini/antigravity-cli/cli.log` / `log/cli-*.log`.
+
+### Will my existing `antigravity-cli-statusline` cache migrate automatically?
+
+Yes. On its first run, `agy-statusline` automatically seeds `~/.gemini/tmp/agy_statusline_cache.json` from `~/.gemini/tmp/real_quota_cache.json` and `~/.gemini/tmp/account_meta_cache.json` if present. Legacy cache files are opened read-only and never modified or deleted, so you can roll back cleanly at any time.
+
+### Are custom install paths and Windows usernames with spaces supported?
+
+Yes. Both installers honor `AGY_STATUSLINE_INSTALL_DIR` and `AGY_STATUSLINE_VERSION`. On Windows, `install.ps1` adds the install directory to your User `PATH`, and `agy-statusline install` automatically writes bare `agy-statusline.exe` (without quotes) whenever your Windows profile path contains spaces to avoid `cmd /c` quote-escaping failures. On macOS/Linux, paths with spaces are safely POSIX single-quoted.
+
 ## Testing & Development
 
 Run the full test suite with the Go race detector enabled:
@@ -177,6 +228,12 @@ Scan to join the community groups for support, feedback, and updates:
     </td>
   </tr>
 </table>
+
+## Related Resources & Credits
+
+- **Documentation & Troubleshooting Page**: [origincoder-org.github.io/agy-statusline](https://origincoder-org.github.io/agy-statusline/)
+- **Maintainer**: Maintained by [OriginCoder](https://origincoder.com)
+- **Setup Guide**: [OriginCoder AGY CLI Setup Guide](https://origincoder.com/guides/antigravity-agy-setup?lang=en)
 
 ## License
 

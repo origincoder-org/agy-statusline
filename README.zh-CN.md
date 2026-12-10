@@ -1,21 +1,35 @@
-# agy-statusline
+# agy-statusline (Go)
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+**面向 Antigravity CLI（`agy`）的零依赖 Go 状态栏**
 
-由 [OriginCoder](https://origincoder.com) 开源维护 · [AGY CLI 部署与接入教程](https://origincoder.com/guides/antigravity-agy-setup)
+[English](README.md) | [简体中文](README.zh-CN.md) · [文档与排障主页](https://origincoder-org.github.io/agy-statusline/)
 
-面向 Antigravity CLI（`agy`）的超轻量、零依赖 Go 状态栏工具 —— 约 15ms 极速完成，高负载下彻底告别 `signal: killed` 超时。
+[![Release](https://img.shields.io/github/v/release/origincoder-org/agy-statusline?display_name=tag)](https://github.com/origincoder-org/agy-statusline/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/origincoder-org/agy-statusline/ci.yml?branch=main&label=CI)](https://github.com/origincoder-org/agy-statusline/actions/workflows/ci.yml)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/origincoder-org/agy-statusline)](go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-0ea5e9)](https://origincoder-org.github.io/agy-statusline/)
+
+> **`agy-statusline` (Go)**（`origincoder-org/agy-statusline`）是面向 Antigravity CLI（`agy`）的开源零依赖 Go 状态栏，用于替代 Node.js 与 Bash/`jq` 插件，彻底解决高负载下 `signal: killed` 超时及连续 30 次失败自动禁用问题。实测约 15–20 ms，零依赖、零网络请求、零子进程，支持 macOS、Linux、Windows（`amd64`/`arm64`）。
 
 ![agy-statusline preview](assets/preview.png)
 
-## 为什么需要 `agy-statusline`？
+## 为什么需要 `agy-statusline` (Go)？
 
-Antigravity CLI（`agy`）会在很短的超时预算内频繁调用状态栏命令。当本机处于高 CPU 或高并发编译负载（如 `go build`、`cargo build`、Docker 构建、全量测试）时，基于 Node.js 的状态栏插件很容易被系统以 `SIGKILL`（`signal: killed`）强杀：
+Antigravity CLI（`agy`）会在严格的单次渲染预算内频繁调用状态栏命令（即 Antigravity CLI 5-second statusline timeout）。当本机处于高 CPU 或高并发编译负载（如 `go build`、`cargo build`、Docker 构建、全量测试）时，Node.js 或 Bash/`jq` 状态栏脚本极易超时并被系统以 `SIGKILL` 强杀，连续失败后被自动关闭：
 
-- **Node.js 冷启动开销**：每次刷新都要拉起 V8 并解析 ESM 模块依赖图，资源紧张时耗时很容易达到 250–410ms。
-- **后台子进程与钩子竞争**：派生子进程、轮询 RPC 或触发会话级 Hook 会进一步放大争抢，导致状态栏和插件钩子接连超时。
+```text
+statusline: command failed: signal: killed
+⚠ Statusline disabled after 30 consecutive failures
+```
 
-`agy-statusline` 用**单个仅依赖 Go 标准库的静态二进制**取代整套运行时：直接读取 `agy` 原生传入 `stdin` 的 JSON 数据，与轻量本地缓存合并，并向 `stdout` 输出 3 行真彩色 ANSI 状态栏 —— **零网络请求、零子进程、零后台 Hook**。
+问题根因非常明确：
+
+- **Node.js 冷启动与模块解析开销**：每次刷新都要拉起 V8 并解析 ESM 依赖图，常态下耗时约 245–410 ms，CPU 争抢时极易击穿超时阈值。
+- **后台子进程与会话钩子争抢**：派生子进程（`sh`、`jq`、`curl`、运行时封装）或每轮触发插件 Hook 会进一步放大争抢，导致状态栏与钩子接连超时。
+- **`stdin` 管道阻塞风险**：若脚本无限等待 `stdin` EOF，一旦发生 `stdin pipe hang` 就会直接触发 `SIGKILL`。
+
+`agy-statusline` (Go) 用**单个仅依赖 Go 标准库的静态二进制**取代整套运行时：在 150 ms 硬超时保护下读取 `agy` 原生传入 `stdin` 的 JSON，与轻量原子缓存合并，直接向 `stdout` 输出 3 行真彩色 ANSI 状态栏 —— **零网络请求、零子进程、零后台 Hook**。
 
 ## 性能对比
 
@@ -40,8 +54,8 @@ Antigravity CLI（`agy`）会在很短的超时预算内频繁调用状态栏命
   - `>= 25%` — 黄色（`#ffd427`）
   - `< 25%` — 粉红色（`#ff7daf`）
 - **60 秒过期宽限重置**：到达重置时间后的 60 秒内保留原百分比并显示 `now`，超过 60 秒后自动平滑重置为 `100%` 与 `N/A`。
-- **150ms stdin 超时与严格 Fail-Open**：TTY 或管道阻塞时绝不卡死，兼容 UTF-8 BOM 及损坏/残缺 JSON，内置 panic 兜底恢复，任何情况下都保证以退出码 `0` 输出 3 行干净状态且零 `stderr`。
-- **变更时原子写盘缓存**：通过临时文件 + 原子重命名写入 `~/.gemini/tmp/agy_statusline_cache.json`，数据无变化不写盘；支持跨窗口重置跳变识别与同窗口防抖平滑。
+- **150 ms stdin 超时与严格 Fail-Open**：面对 TTY 或 `stdin pipe hang` 绝不卡死，兼容 UTF-8 BOM 及损坏/残缺 JSON，内置 panic 兜底恢复，任何情况下都保证以退出码 `0` 输出 3 行干净状态且零 `stderr`。
+- **变更时原子写盘缓存**：通过临时文件 + 原子重命名（含 Windows 多窗口文件锁短退避重试）写入 `~/.gemini/tmp/agy_statusline_cache.json`，数据无变化不写盘；支持跨窗口重置跳变识别与同窗口防抖平滑。
 - **无感迁移与日志邮箱回退**：首次运行自动从旧版 `antigravity-cli-statusline` 缓存（`~/.gemini/tmp/real_quota_cache.json`、`~/.gemini/tmp/account_meta_cache.json`）初始化数据；若 `stdin` 未携带邮箱，则自动从 `~/.gemini/antigravity-cli/cli.log` 或 `log/cli-*.log` 回退读取。
 
 ## 安装
@@ -147,6 +161,43 @@ agy stdin JSON（<= 150ms 读取超时）
 
 全程无网络调用、无子进程派生、无任何第三方依赖。
 
+## 排障与常见问题（FAQ）
+
+### 为什么会出现 `statusline: command failed: signal: killed`？
+
+Antigravity CLI 对状态栏命令施加了严格的单次执行超时限制（Antigravity CLI 5-second statusline timeout），超时后直接以 `SIGKILL` 强杀进程。常见原因有两个：① 高并发编译/跑测试时，Node.js 或 Bash/`jq` 状态栏拉起运行时与子进程耗时飙升；② 脚本在等待未关闭管道 EOF 时出现 `stdin pipe hang`。`agy-statusline` (Go) 采用单个 ~2.7 MB 原生二进制（实测约 15–20 ms），内置 150 ms `stdin` 读取硬超时与严格 fail-open（永远退出码 `0`），从根源消除 `SIGKILL`。
+
+### 出现 `⚠ Statusline disabled after 30 consecutive failures` 后怎么恢复？
+
+当状态栏连续失败 30 次时，`agy` 会在当前会话中自动禁用状态栏。按以下三步即可恢复：
+
+1. 运行上方任意安装方式安装 `agy-statusline`（自动将 `~/.gemini/antigravity-cli/settings.json` 中的 `statusLine.enabled` 置为 `true`）。
+2. 如之前装过 Node.js 插件，关闭其后台钩子：
+   ```bash
+   agy plugin disable antigravity-cli-statusline
+   ```
+3. 在当前 `agy` 会话中执行重新启用命令：
+   ```text
+   /statusline enable
+   ```
+   （也可依次执行 `/statusline disable` 和 `/statusline enable`，或重启 `agy`。）
+
+### `agy-statusline` (Go) 与 Node.js 或 Bash/`jq` 状态栏有什么本质差异？
+
+`origincoder-org/agy-statusline` 是纯 Go 标准库编译的独立单文件二进制，而非 Node.js 插件或 Shell/`jq` 脚本。相比 Node.js 状态栏（如 `antigravity-cli-statusline`），它在高负载下将端到端耗时从 ~245–410 ms 降至 ~15–20 ms，零子进程派生、零外部工具依赖（无需 `node`、`jq`、`curl`）、零后台会话 Hook，并内置跨平台 `install`/`uninstall` 配置管理。
+
+### 会发起网络请求或上报隐私数据吗？
+
+不会。`agy-statusline` **零网络请求、零 Socket 连接、零遥测上报**。所有配额与账号数据全部来自 `agy` 本地 `stdin` 传入的 JSON、本地缓存文件 `~/.gemini/tmp/agy_statusline_cache.json`，以及（仅当 `stdin` 缺失邮箱时）本地只读扫描 `~/.gemini/antigravity-cli/cli.log` 或 `log/cli-*.log`。
+
+### 从旧版 `antigravity-cli-statusline` 切换会自动迁移缓存吗？
+
+会。首次运行时程序会自动只读读取 `~/.gemini/tmp/real_quota_cache.json` 与 `~/.gemini/tmp/account_meta_cache.json` 来初始化 `~/.gemini/tmp/agy_statusline_cache.json`，且绝不修改或删除旧缓存文件，随时可通过 `agy-statusline uninstall` 无损回滚。
+
+### 支持自定义安装目录和带空格的 Windows 用户名吗？
+
+支持。两个安装脚本均支持 `AGY_STATUSLINE_INSTALL_DIR` 与 `AGY_STATUSLINE_VERSION` 环境变量。在 Windows 上，`install.ps1` 会将安装目录自动加入用户级 `PATH`；若检测到用户路径含空格，`agy-statusline install` 会自动写入裸文件名 `agy-statusline.exe`（不带双引号），彻底规避 `cmd /c` 转义双引号引发的报错；macOS/Linux 含空格路径则自动使用 POSIX 单引号转义。
+
 ## 测试与开发
 
 运行带竞态检测的完整单元测试：
@@ -177,6 +228,12 @@ printf '{"model":{"display_name":"Gemini 4 Neon (XHigh)"},"email":"dev@example.c
     </td>
   </tr>
 </table>
+
+## 相关资源与致谢
+
+- **独立文档与排障主页**：[origincoder-org.github.io/agy-statusline](https://origincoder-org.github.io/agy-statusline/)
+- **开源维护方**：由 [OriginCoder](https://origincoder.com) 开源维护
+- **接入教程**：[OriginCoder AGY CLI 部署与接入教程](https://origincoder.com/guides/antigravity-agy-setup)
 
 ## 许可证
 
