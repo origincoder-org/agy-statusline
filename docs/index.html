@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0f14">
+  <title>agy-statusline (Go) — Antigravity CLI Statusline | Fix signal: killed</title>
+  <meta name="description" content="Zero-dependency Go statusline for Antigravity CLI (agy). ~15ms runtime fixes signal: killed timeouts and 30 consecutive failures on macOS, Linux, Windows.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="canonical" href="https://origincoder-org.github.io/agy-statusline/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="agy-statusline (Go)">
+  <meta property="og:title" content="agy-statusline (Go) — Zero-Dependency Antigravity CLI Statusline">
+  <meta property="og:description" content="Fix Antigravity CLI (agy) statusline: command failed: signal: killed and 30 consecutive failures. ~15-20 ms static Go binary with zero dependencies and zero network calls.">
+  <meta property="og:url" content="https://origincoder-org.github.io/agy-statusline/">
+  <meta property="og:image" content="https://origincoder-org.github.io/agy-statusline/assets/preview.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="707">
+  <meta property="og:image:alt" content="agy-statusline (Go) rendering 3-line true-color ANSI quota status in Antigravity CLI">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="agy-statusline (Go) — Antigravity CLI Statusline | Fix signal: killed">
+  <meta name="twitter:description" content="Zero-dependency Go statusline for Antigravity CLI (agy). ~15ms execution eliminates SIGKILL timeouts and 30 consecutive failures.">
+  <meta name="twitter:image" content="https://origincoder-org.github.io/agy-statusline/assets/preview.png">
+  <meta name="twitter:image:alt" content="agy-statusline (Go) 3-line ANSI quota bar preview in Antigravity CLI">
+
+  <!-- Structured Data: SoftwareApplication -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "agy-statusline (Go)",
+    "alternateName": [
+      "agy-statusline",
+      "origincoder-org/agy-statusline",
+      "Antigravity CLI Go Statusline"
+    ],
+    "description": "Zero-dependency Go statusline binary for Google Antigravity CLI (agy) that executes in ~15-20 ms with zero network requests and zero subprocesses, fixing statusline: command failed: signal: killed timeouts and 30 consecutive failure auto-disable loops.",
+    "url": "https://origincoder-org.github.io/agy-statusline/",
+    "codeRepository": "https://github.com/origincoder-org/agy-statusline",
+    "downloadUrl": "https://github.com/origincoder-org/agy-statusline/releases",
+    "softwareVersion": "0.1.0",
+    "operatingSystem": "macOS, Linux, Windows",
+    "applicationCategory": "DeveloperApplication",
+    "applicationSubCategory": "Command Line Interface Utility",
+    "programmingLanguage": "Go",
+    "license": "https://opensource.org/licenses/MIT",
+    "screenshot": "https://origincoder-org.github.io/agy-statusline/assets/preview.png",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "author": {
+      "@type": "Organization",
+      "name": "OriginCoder",
+      "url": "https://origincoder.com"
+    },
+    "featureList": [
+      "~15-20 ms execution under heavy CPU load using Go standard library only",
+      "Eliminates statusline: command failed: signal: killed and 30 consecutive failures",
+      "Zero runtime dependencies, zero network calls, zero child processes, zero background hooks",
+      "150 ms stdin read timeout with strict fail-open exit 0 and panic recovery",
+      "Exact 3-line true-color ANSI output with 5-hour and 7-day quota bars and reset countdowns",
+      "Automatic model-to-pool routing for Gemini and 3P (Claude, GPT, OpenAI, Anthropic) pools",
+      "Write-only-on-change atomic cache with seamless read-only migration from antigravity-cli-statusline",
+      "Prebuilt static binaries with SHA256 verification for 6 platforms (macOS, Linux, Windows amd64/arm64)"
+    ]
+  }
+  </script>
+
+  <!-- Structured Data: FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Why does Antigravity CLI show statusline: command failed: signal: killed?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Antigravity CLI enforces a strict per-render budget (the 5-second statusline timeout) and terminates slow or hung commands with SIGKILL (signal: killed). Under heavy local compile or test load, Node.js V8 cold starts, ESM module resolution, child subprocesses, or an unbounded stdin pipe hang can push execution past the limit. agy-statusline (Go) runs as a ~2.7 MB static Go binary in ~15-20 ms with a hard 150 ms stdin deadline and zero subprocesses."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I recover after seeing ⚠ Statusline disabled after 30 consecutive failures?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "First install agy-statusline (Go) using the one-line installer or go install, which configures statusLine.enabled to true in ~/.gemini/antigravity-cli/settings.json. Next, if you previously used the Node.js plugin, run agy plugin disable antigravity-cli-statusline to stop background hooks. Finally, run /statusline enable inside Antigravity CLI (or /statusline disable then /statusline enable, or restart agy)."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How does agy-statusline (Go) differ from Node.js or Bash/jq statuslines?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "origincoder-org/agy-statusline is a single static binary compiled solely with the Go standard library. Compared to Node.js plugins such as antigravity-cli-statusline, it reduces latency under load from ~245-410 ms to ~15-20 ms, spawns 0 child processes, requires no Node.js or jq runtime, registers 0 background session hooks, and includes built-in install and uninstall commands."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does agy-statusline make any network requests or send telemetry?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. agy-statusline opens zero sockets, makes zero HTTP requests, and collects zero telemetry. It reads only the JSON payload passed by agy on stdin, merges with the local cache at ~/.gemini/tmp/agy_statusline_cache.json, and optionally falls back to local ~/.gemini/antigravity-cli/cli.log or log/cli-*.log files if email is missing from stdin."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Will my existing antigravity-cli-statusline cache migrate automatically?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. On first run, agy-statusline automatically seeds ~/.gemini/tmp/agy_statusline_cache.json from ~/.gemini/tmp/real_quota_cache.json and ~/.gemini/tmp/account_meta_cache.json in read-only mode. Legacy cache files are never modified or deleted, so you can roll back cleanly at any time with agy-statusline uninstall."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does agy-statusline support custom install paths and Windows usernames with spaces?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Both install.sh and install.ps1 support AGY_STATUSLINE_INSTALL_DIR and AGY_STATUSLINE_VERSION environment variables. On Windows, install.ps1 adds %USERPROFILE%\\.local\\bin to User PATH and agy-statusline install automatically writes bare agy-statusline.exe (without quotes) when the user path contains spaces to avoid cmd /c quote-escaping bugs."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- Structured Data: HowTo -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    "name": "How to install agy-statusline (Go) and recover a disabled Antigravity CLI statusline",
+    "description": "Replace timing-out Node.js or shell statuslines with agy-statusline (Go) and re-enable Antigravity CLI statusline after signal: killed or 30 consecutive failures.",
+    "step": [
+      {
+        "@type": "HowToStep",
+        "position": 1,
+        "name": "Install the static Go binary",
+        "text": "Run the verified one-line installer on macOS/Linux (curl -fsSL https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.sh | sh) or Windows PowerShell (irm https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.ps1 | iex), or run go install github.com/origincoder-org/agy-statusline@latest && agy-statusline install. The installer verifies SHA256 checksums, backs up settings.json to settings.json.bak, and configures statusLine."
+      },
+      {
+        "@type": "HowToStep",
+        "position": 2,
+        "name": "Disable legacy Node.js plugin hooks",
+        "text": "If you previously installed antigravity-cli-statusline, run agy plugin disable antigravity-cli-statusline so its per-turn Node.js session hooks stop competing for CPU."
+      },
+      {
+        "@type": "HowToStep",
+        "position": 3,
+        "name": "Re-enable the statusline in Antigravity CLI",
+        "text": "Inside your Antigravity CLI session, run /statusline enable (or /statusline disable followed by /statusline enable, or restart agy). Your 3-line quota statusline will resume immediately with ~15-20 ms render time."
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f14;
+      --surface: #111822;
+      --surface-elevated: #17212e;
+      --surface-code: #0d131c;
+      --border: #243244;
+      --border-strong: #354962;
+      --ink: #e8eff7;
+      --ink-muted: #9fb0c4;
+      --ink-dim: #73869c;
+      /* Semantic accents taken directly from agy-statusline's 4-tier ANSI palette */
+      --ansi-blue: #57caff;
+      --ansi-green: #5cdb6d;
+      --ansi-yellow: #ffd427;
+      --ansi-red: #ff7daf;
+      --focus-ring: #57caff;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --max-width: 960px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--ink);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.65;
+      background-color: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .skip-link:focus-visible {
+      position: fixed;
+      inset-block-start: 0.75rem;
+      inset-inline-start: 0.75rem;
+      z-index: 100;
+      padding: 0.5rem 0.9rem;
+      background: var(--ansi-blue);
+      color: #061018;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+    }
+
+    :where(a:any-link, button, summary, [tabindex="0"]):focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 3px;
+    }
+
+    a {
+      color: var(--ansi-blue);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: #8eddff;
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+    }
+
+    :not(pre) > code {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.1em 0.38em;
+      font-size: 0.88em;
+      color: #d9ecff;
+      overflow-wrap: anywhere;
+    }
+
+    .container {
+      width: min(100% - 2rem, var(--max-width));
+      margin-inline: auto;
+    }
+
+    /* Header & Navigation */
+    .site-header {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 20;
+      background: rgba(11, 15, 20, 0.92);
+      backdrop-filter: blur(8px);
+      border-block-end: 1px solid var(--border);
+    }
+
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      padding-block: 0.8rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.55rem;
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      font-size: 0.98rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-tag {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ansi-blue);
+      border: 1px solid rgba(87, 202, 255, 0.35);
+      background: rgba(87, 202, 255, 0.08);
+      padding: 0.08rem 0.42rem;
+      border-radius: var(--radius-sm);
+    }
+
+    .site-nav ul {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 1rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .site-nav a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 32px;
+      color: var(--ink-muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+
+    .site-nav a:hover {
+      color: var(--ink);
+    }
+
+    .site-nav a.nav-repo {
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.25rem 0.65rem;
+      background: var(--surface);
+    }
+
+    .site-nav a.nav-repo:hover {
+      border-color: var(--ansi-blue);
+      color: var(--ansi-blue);
+    }
+
+    /* Sections */
+    main {
+      padding-block-end: 4rem;
+    }
+
+    .section {
+      padding-block: 3rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .section:last-of-type {
+      border-block-end: none;
+    }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(2rem, 4.5vw, 3rem);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      font-family: var(--font-mono);
+    }
+
+    h2 {
+      margin: 0 0 1rem;
+      font-size: clamp(1.35rem, 2.5vw, 1.7rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    h3 {
+      margin: 1.5rem 0 0.6rem;
+      font-size: 1.08rem;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    p {
+      margin: 0 0 1rem;
+      max-inline-size: 72ch;
+      color: var(--ink-muted);
+    }
+
+    .lead {
+      font-size: 1.12rem;
+      color: var(--ink);
+      margin-block-end: 1.25rem;
+      max-inline-size: 66ch;
+    }
+
+    /* Hero & Answer Capsule */
+    .hero {
+      padding-block: 3.25rem 2.75rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .answer-capsule {
+      margin: 1.25rem 0 1.75rem;
+      padding: 1.15rem 1.35rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-inline-start: 3px solid var(--ansi-blue);
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      max-inline-size: 76ch;
+    }
+
+    .answer-capsule p {
+      margin: 0;
+      color: var(--ink);
+      max-inline-size: none;
+      font-size: 0.98rem;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-block-end: 2rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-block-size: 40px;
+      padding: 0.5rem 1.05rem;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+      border: 1px solid transparent;
+    }
+
+    .btn-primary {
+      background: var(--ansi-blue);
+      color: #061018;
+    }
+
+    .btn-primary:hover {
+      background: #7ad7ff;
+      color: #061018;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      border-color: var(--border-strong);
+      color: var(--ink);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--ansi-blue);
+      color: var(--ansi-blue);
+    }
+
+    /* Key Specs Ruler */
+    .spec-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0;
+      margin: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      overflow: hidden;
+    }
+
+    .spec-item {
+      padding: 0.95rem 1.1rem;
+      border-block-end: 1px solid var(--border);
+      border-inline-end: 1px solid var(--border);
+    }
+
+    .spec-item dt {
+      font-size: 0.82rem;
+      color: var(--ink-dim);
+      margin-block-end: 0.2rem;
+    }
+
+    .spec-item dd {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    /* Authentic Terminal Specimen */
+    .terminal-frame {
+      margin: 1.5rem 0;
+      background: var(--surface-code);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .terminal-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.55rem 0.95rem;
+      background: var(--surface-elevated);
+      border-block-end: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+
+    .terminal-dots {
+      display: inline-flex;
+      gap: 0.4rem;
+    }
+
+    .terminal-dots span {
+      inline-size: 10px;
+      block-size: 10px;
+      border-radius: 50%;
+      background: var(--border-strong);
+    }
+
+    .terminal-output {
+      margin: 0;
+      padding: 1.1rem 1.25rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.92rem;
+      line-height: 1.7;
+      color: #ffffff;
+    }
+
+    .ansi-dim { color: #7e8d9f; }
+    .ansi-blue { color: var(--ansi-blue); font-weight: 700; }
+    .ansi-green { color: var(--ansi-green); font-weight: 700; }
+    .ansi-yellow { color: var(--ansi-yellow); font-weight: 700; }
+    .ansi-red { color: var(--ansi-red); font-weight: 700; }
+    .ansi-bold { font-weight: 700; }
+
+    .tier-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem 1.25rem;
+      list-style: none;
+      margin: 0.75rem 0 1.5rem;
+      padding: 0;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+
+    .tier-legend li {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .swatch {
+      inline-size: 12px;
+      block-size: 12px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .swatch-blue { background: var(--ansi-blue); }
+    .swatch-green { background: var(--ansi-green); }
+    .swatch-yellow { background: var(--ansi-yellow); }
+    .swatch-red { background: var(--ansi-red); }
+
+    .preview-figure {
+      margin: 1.5rem 0 0;
+    }
+
+    .preview-figure img {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-code);
+    }
+
+    .preview-figure figcaption {
+      margin-block-start: 0.65rem;
+      font-size: 0.86rem;
+      color: var(--ink-dim);
+    }
+
+    /* Code blocks with accessible copy buttons */
+    .code-block {
+      margin: 0.85rem 0 1.35rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface-code);
+      overflow: hidden;
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.45rem 0.85rem;
+      background: var(--surface);
+      border-block-end: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+
+    .code-title {
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-block-size: 30px;
+      min-inline-size: 64px;
+      padding: 0.2rem 0.65rem;
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--ansi-blue);
+      color: var(--ansi-blue);
+    }
+
+    .code-block pre {
+      margin: 0;
+      padding: 0.95rem 1rem;
+      overflow-x: auto;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      color: #dce9f7;
+    }
+
+    /* Responsive Accessible Table (Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      margin-block: 1.25rem;
+    }
+
+    table {
+      inline-size: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.93rem;
+      text-align: start;
+    }
+
+    caption {
+      padding: 0.85rem 1rem;
+      text-align: start;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface-elevated);
+      border-block-end: 1px solid var(--border);
+    }
+
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      padding: 0.75rem 1rem;
+      background: var(--surface-elevated);
+      color: var(--ink);
+      font-weight: 600;
+      border-block-end: 1px solid var(--border-strong);
+    }
+
+    tbody th,
+    tbody td {
+      padding: 0.78rem 1rem;
+      border-block-end: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child th,
+    tbody tr:last-child td {
+      border-block-end: none;
+    }
+
+    tbody th {
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+    }
+
+    tbody td {
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-go {
+      color: var(--ansi-green);
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    .metric-warn {
+      color: var(--ansi-yellow);
+      font-family: var(--font-mono);
+    }
+
+    @container (width < 580px) {
+      .benchmark-table,
+      .benchmark-table thead,
+      .benchmark-table tbody,
+      .benchmark-table tr,
+      .benchmark-table th,
+      .benchmark-table td {
+        display: block;
+      }
+
+      .benchmark-table thead {
+        display: none;
+      }
+
+      .benchmark-table tbody tr {
+        padding: 0.75rem 1rem;
+        border-block-end: 1px solid var(--border-strong);
+      }
+
+      .benchmark-table tbody tr:last-child {
+        border-block-end: none;
+      }
+
+      .benchmark-table tbody th,
+      .benchmark-table tbody td {
+        padding: 0.3rem 0;
+        border: none;
+      }
+
+      .benchmark-table tbody th {
+        color: var(--ink);
+        padding-block-end: 0.45rem;
+      }
+
+      .benchmark-table {
+        --label-2: "agy-statusline (Go)";
+        --label-3: "Node.js statusline plugin";
+      }
+
+      .benchmark-table td:nth-child(2)::before {
+        content: var(--label-2) ": ";
+        color: var(--ink-dim);
+        font-family: var(--font-sans);
+        font-weight: 600;
+      }
+
+      .benchmark-table td:nth-child(3)::before {
+        content: var(--label-3) ": ";
+        color: var(--ink-dim);
+        font-family: var(--font-sans);
+        font-weight: 600;
+      }
+    }
+
+    /* Pipeline Diagram */
+    .pipeline {
+      list-style: none;
+      margin: 1.5rem 0;
+      padding: 0;
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .pipeline li {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.9rem;
+      align-items: start;
+      padding: 0.9rem 1.05rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .step-index {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: 28px;
+      block-size: 28px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--ansi-blue);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .pipeline strong {
+      display: block;
+      color: var(--ink);
+      margin-block-end: 0.2rem;
+    }
+
+    .pipeline span {
+      font-size: 0.92rem;
+      color: var(--ink-muted);
+    }
+
+    /* Diagnostic Error Box */
+    .error-log {
+      margin: 1rem 0 1.4rem;
+      padding: 0.95rem 1.15rem;
+      background: rgba(255, 125, 175, 0.08);
+      border: 1px solid rgba(255, 125, 175, 0.35);
+      border-inline-start: 3px solid var(--ansi-red);
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      line-height: 1.6;
+      color: #ffd7e6;
+      overflow-x: auto;
+    }
+
+    .recovery-steps {
+      margin: 1rem 0 1.5rem;
+      padding-inline-start: 1.35rem;
+    }
+
+    .recovery-steps > li {
+      margin-block-end: 1.1rem;
+      color: var(--ink-muted);
+    }
+
+    .recovery-steps > li strong {
+      color: var(--ink);
+    }
+
+    .feature-list {
+      margin: 1rem 0;
+      padding-inline-start: 1.25rem;
+      color: var(--ink-muted);
+    }
+
+    .feature-list li {
+      margin-block-end: 0.55rem;
+      max-inline-size: 72ch;
+    }
+
+    .feature-list strong {
+      color: var(--ink);
+    }
+
+    /* Accessible Native Details Accordion (Modern Web Guidance) */
+    .faq-accordion {
+      display: grid;
+      gap: 0.75rem;
+      margin-block-start: 1.25rem;
+    }
+
+    .faq-accordion details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .faq-accordion details[open] {
+      border-color: var(--border-strong);
+    }
+
+    .faq-accordion summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.95rem 1.1rem;
+      min-block-size: 44px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .faq-accordion summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .faq-accordion summary:hover {
+      background: var(--surface-elevated);
+    }
+
+    .faq-accordion summary::before {
+      content: "";
+      inline-size: 0.65rem;
+      block-size: 0.65rem;
+      flex-shrink: 0;
+      border-inline-end: 2px solid var(--ansi-blue);
+      border-block-end: 2px solid var(--ansi-blue);
+      transform: rotate(-45deg);
+      margin-inline-end: 0.15rem;
+    }
+
+    .faq-accordion details[open] > summary::before {
+      transform: rotate(45deg);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .faq-accordion summary::before {
+        transition: transform 0.2s ease;
+      }
+
+      .faq-accordion details::details-content {
+        transition: block-size 0.25s ease, content-visibility 0.25s ease;
+        transition-behavior: allow-discrete;
+      }
+    }
+
+    .faq-accordion details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+    }
+
+    .faq-accordion details:not([open])::details-content {
+      block-size: 0;
+    }
+
+    .faq-body {
+      padding: 0 1.15rem 1.05rem 2.35rem;
+      color: var(--ink-muted);
+    }
+
+    .faq-body p:last-child {
+      margin-block-end: 0;
+    }
+
+    /* Chinese Quick Guide Section */
+    .zh-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1.35rem 1.5rem;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-block-start: 1px solid var(--border);
+      padding-block: 2rem 2.5rem;
+      font-size: 0.88rem;
+      color: var(--ink-dim);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem 1.5rem;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.2rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .footer-links a {
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--ansi-blue);
+      text-decoration: underline;
+    }
+
+    @media (pointer: coarse) {
+      .site-nav a,
+      .copy-btn {
+        min-block-size: 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="https://origincoder-org.github.io/agy-statusline/">
+        <span>agy-statusline</span>
+        <span class="brand-tag">Go</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <ul>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#benchmarks">Benchmarks</a></li>
+          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#troubleshooting">Fix signal: killed</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="#zh-cn" lang="zh-CN">中文排障</a></li>
+          <li><a class="nav-repo" href="https://github.com/origincoder-org/agy-statusline">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero & Definition-First Capsule -->
+    <section class="hero">
+      <div class="container">
+        <h1 id="main-content" tabindex="-1">agy-statusline (Go)</h1>
+        <p class="lead">Zero-dependency Go statusline for Google Antigravity CLI (<code>agy</code>) — built to eliminate high-load <code>signal: killed</code> timeouts and 30-failure auto-disable loops.</p>
+
+        <div class="answer-capsule">
+          <p><strong><code>agy-statusline</code> (Go)</strong> (<code>origincoder-org/agy-statusline</code>) is an open-source, zero-dependency Go statusline binary for Google Antigravity CLI (<code>agy</code>) that replaces Node.js and Bash/<code>jq</code> plugins to fix <code>statusline: command failed: signal: killed</code> and <code>Statusline disabled after 30 consecutive failures</code> timeouts under heavy CPU load. Executing in ~15–20 ms with zero runtime dependencies, zero network calls, and zero subprocesses, it ships as prebuilt static binaries for macOS, Linux, and Windows (<code>amd64</code>/<code>arm64</code>).</p>
+        </div>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#install">Install in one line</a>
+          <a class="btn btn-secondary" href="#troubleshooting">Fix signal: killed</a>
+          <a class="btn btn-secondary" href="https://github.com/origincoder-org/agy-statusline">Source on GitHub</a>
+        </div>
+
+        <dl class="spec-list">
+          <div class="spec-item">
+            <dt>Latency under load</dt>
+            <dd>~15–20 ms</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Subprocesses &amp; network</dt>
+            <dd>0 / 0</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Static binary size</dt>
+            <dd>~2.7 MB (Go 1.22+)</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Prebuilt platforms</dt>
+            <dd>6 targets (MIT)</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Terminal Preview -->
+    <section class="section" id="preview">
+      <div class="container">
+        <h2>3-Line True-Color ANSI Output</h2>
+        <p>Renders account email, subscription tier, 5-hour quota progress bar + countdown, and 7-day quota progress bar + countdown directly to <code>stdout</code> in a single pass with exit code <code>0</code> and zero <code>stderr</code>.</p>
+
+        <div class="terminal-frame">
+          <div class="terminal-bar">
+            <span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span>agy-statusline stdout specimen (true-color ANSI)</span>
+          </div>
+          <pre class="terminal-output" role="region" aria-label="Sample 3-line ANSI statusline output" tabindex="0"><code><span class="ansi-bold">📧 dev@example.com</span> <span class="ansi-dim">│</span> <span class="ansi-bold">💎 Google AI Ultra</span>
+5-hr Available: <span class="ansi-blue">86%</span> [<span class="ansi-blue">████████</span>░░] <span class="ansi-dim">│</span> 5-hr Reset: <span class="ansi-blue">4h 1m</span>
+7-day Available: <span class="ansi-blue">85%</span> [<span class="ansi-blue">████████</span>░░] <span class="ansi-dim">│</span> 7-day Reset: <span class="ansi-blue">6d 18h</span></code></pre>
+        </div>
+
+        <ul class="tier-legend" role="list">
+          <li><span class="swatch swatch-blue" aria-hidden="true"></span><span>&gt;= 75% Blue (#57caff)</span></li>
+          <li><span class="swatch swatch-green" aria-hidden="true"></span><span>&gt;= 50% Green (#5cdb6d)</span></li>
+          <li><span class="swatch swatch-yellow" aria-hidden="true"></span><span>&gt;= 25% Yellow (#ffd427)</span></li>
+          <li><span class="swatch swatch-red" aria-hidden="true"></span><span>&lt; 25% Pink/Red (#ff7daf)</span></li>
+        </ul>
+
+        <figure class="preview-figure">
+          <img
+            src="assets/preview.png"
+            alt="Antigravity CLI running agy-statusline (Go), showing account email, plan tier, 5-hour quota progress bar, and 7-day quota progress bar"
+            width="1600"
+            height="707"
+            fetchpriority="high"
+          >
+          <figcaption>Live Antigravity CLI screenshot rendered by <code>agy-statusline</code> (Go).</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Installation -->
+    <section class="section" id="install">
+      <div class="container">
+        <h2>Installation</h2>
+        <p>Prebuilt static binaries are published for 6 platforms: macOS (<code>arm64</code>/<code>amd64</code>), Linux (<code>amd64</code>/<code>arm64</code>), and Windows (<code>amd64</code>/<code>arm64</code>). Both installers verify SHA256 against <code>checksums.txt</code>, back up your existing <code>~/.gemini/antigravity-cli/settings.json</code> to <code>settings.json.bak</code>, and configure <code>statusLine</code> automatically.</p>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">macOS / Linux (Recommended — no Go required)</span>
+            <button type="button" class="copy-btn" data-copy-target="cmd-unix" aria-label="Copy macOS and Linux install command">Copy</button>
+          </div>
+          <pre role="region" aria-label="macOS and Linux install command" tabindex="0"><code id="cmd-unix">curl -fsSL https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.sh | sh</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Windows (PowerShell 5.1 / PowerShell 7)</span>
+            <button type="button" class="copy-btn" data-copy-target="cmd-win" aria-label="Copy Windows PowerShell install command">Copy</button>
+          </div>
+          <pre role="region" aria-label="Windows PowerShell install command" tabindex="0"><code id="cmd-win">irm https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.ps1 | iex</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Go Toolchain (requires Go 1.22+)</span>
+            <button type="button" class="copy-btn" data-copy-target="cmd-go" aria-label="Copy go install command">Copy</button>
+          </div>
+          <pre role="region" aria-label="Go install command" tabindex="0"><code id="cmd-go">go install github.com/origincoder-org/agy-statusline@latest
+agy-statusline install</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Build from Source (Go 1.22+)</span>
+            <button type="button" class="copy-btn" data-copy-target="cmd-src" aria-label="Copy build from source commands">Copy</button>
+          </div>
+          <pre role="region" aria-label="Build from source commands" tabindex="0"><code id="cmd-src">git clone https://github.com/origincoder-org/agy-statusline.git
+cd agy-statusline
+mkdir -p ~/.local/bin
+go build -trimpath -ldflags="-s -w -X main.version=v0.1.0" -o ~/.local/bin/agy-statusline .
+~/.local/bin/agy-statusline install</code></pre>
+        </div>
+
+        <h3>Built-in CLI Commands &amp; Path Safety</h3>
+        <ul class="feature-list">
+          <li><strong><code>agy-statusline install</code></strong>: Updates only <code>statusLine.type</code>, <code>statusLine.command</code>, and <code>statusLine.enabled</code> in <code>~/.gemini/antigravity-cli/settings.json</code> while preserving all sibling keys (<code>model</code>, <code>permissions</code>, <code>ui</code>, <code>padding</code>, <code>stack_with_default</code>).</li>
+          <li><strong><code>agy-statusline uninstall</code></strong>: Removes only the <code>statusLine</code> block from <code>settings.json</code> without touching any cache files.</li>
+          <li><strong>Windows space-in-username protection</strong>: <code>install.ps1</code> adds <code>%USERPROFILE%\.local\bin</code> to User <code>PATH</code>, and <code>agy-statusline install</code> writes bare <code>agy-statusline.exe</code> (without double quotes) whenever your Windows path contains spaces, avoiding Go <code>cmd /c</code> quote-escaping errors.</li>
+          <li><strong>Installer overrides</strong>: Set <code>AGY_STATUSLINE_VERSION</code> (e.g. <code>v0.1.0</code>) or <code>AGY_STATUSLINE_INSTALL_DIR</code> to pin releases or change the binary destination.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Benchmark Table -->
+    <section class="section" id="benchmarks">
+      <div class="container">
+        <h2>Benchmark Comparison</h2>
+        <p>Measured on macOS comparing <code>agy-statusline</code> (Go) against a typical Node.js statusline plugin (<code>antigravity-cli-statusline</code>) under local compile and test load:</p>
+
+        <div tabindex="0" role="region" aria-labelledby="benchmark-caption" class="table-wrapper">
+          <table class="benchmark-table">
+            <caption id="benchmark-caption">agy-statusline (Go) vs. Node.js statusline plugin</caption>
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col"><code>agy-statusline</code> (Go)</th>
+                <th scope="col">Node.js statusline plugin</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Wall-clock latency (under load)</th>
+                <td class="metric-go">~15–20 ms</td>
+                <td class="metric-warn">~245–410 ms (risks <code>signal: killed</code>)</td>
+              </tr>
+              <tr>
+                <th scope="row">Child processes spawned</th>
+                <td class="metric-go">0</td>
+                <td>1+ (shell / runtime / RPC)</td>
+              </tr>
+              <tr>
+                <th scope="row">Runtime dependencies</th>
+                <td class="metric-go">0 (Go stdlib only)</td>
+                <td>Node.js + <code>node_modules</code> / ESM graph</td>
+              </tr>
+              <tr>
+                <th scope="row">Binary / install footprint</th>
+                <td class="metric-go">~2.7 MB single binary</td>
+                <td>Runtime + plugin files</td>
+              </tr>
+              <tr>
+                <th scope="row">Background session hooks</th>
+                <td class="metric-go">0</td>
+                <td>Per-session / per-turn hooks</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <h2>How It Works</h2>
+        <p>Every invocation executes a deterministic five-stage pipeline strictly inside the Go standard library — no HTTP clients, no Unix/TCP sockets, no shell wrappers, and no third-party Go modules.</p>
+
+        <ol class="pipeline">
+          <li>
+            <span class="step-index" aria-hidden="true">1</span>
+            <div>
+              <strong>Bounded 150 ms <code>stdin</code> read</strong>
+              <span>Skips blocking on TTYs, caps input at 1 MiB, and aborts waiting after 150 ms so a stalled upstream pipe (<code>stdin pipe hang</code>) can never trigger <code>SIGKILL</code>.</span>
+            </div>
+          </li>
+          <li>
+            <span class="step-index" aria-hidden="true">2</span>
+            <div>
+              <strong>BOM-tolerant per-field JSON normalization</strong>
+              <span>Strips UTF-8 BOM, parses each top-level field independently, and accepts both <code>snake_case</code> and <code>camelCase</code> quota fields (distinguishing explicit <code>0%</code> from omitted fields).</span>
+            </div>
+          </li>
+          <li>
+            <span class="step-index" aria-hidden="true">3</span>
+            <div>
+              <strong>Write-only-on-change atomic cache &amp; seamless migration</strong>
+              <span>Merges state with <code>~/.gemini/tmp/agy_statusline_cache.json</code> via temp file + atomic rename (with short retry backoffs for Windows multi-window locks). Automatically seeds from legacy <code>real_quota_cache.json</code> and <code>account_meta_cache.json</code> on first run, and scans local <code>cli.log</code> / <code>log/cli-*.log</code> if email is missing.</span>
+            </div>
+          </li>
+          <li>
+            <span class="step-index" aria-hidden="true">4</span>
+            <div>
+              <strong>Brand-first model-to-pool routing &amp; 60s expiry grace</strong>
+              <span>Routes Claude / GPT / ChatGPT / OpenAI / Anthropic to <code>3p</code> (taking precedence even inside <code>Orchestrator (Claude ...)</code>) and Gemini / Google / Orchestrator codenames (Neon, Hydrogen, Argon, Carbon) to <code>gemini</code>. Applies cross-window jump detection and a 60-second reset grace period.</span>
+            </div>
+          </li>
+          <li>
+            <span class="step-index" aria-hidden="true">5</span>
+            <div>
+              <strong>Strict fail-open ANSI render</strong>
+              <span>Writes 3 lines of true-color ANSI directly to <code>stdout</code> with panic recovery, exit code <code>0</code>, and zero <code>stderr</code>.</span>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Troubleshooting & Recovery -->
+    <section class="section" id="troubleshooting">
+      <div class="container">
+        <article id="recovery">
+          <h2>Fixing <code>signal: killed</code> &amp; 30 Consecutive Failures</h2>
+          <p>When Antigravity CLI (<code>agy</code>) refreshes your statusline during heavy compiles (<code>go build</code>, <code>cargo build</code>, Docker builds, or test suites), a slow Node.js or Bash/<code>jq</code> command can exceed the Antigravity CLI 5-second statusline timeout or suffer a <code>stdin pipe hang</code>. <code>agy</code> terminates the process with <code>SIGKILL</code> and disables the bar after 30 failures:</p>
+
+          <div class="error-log" role="region" aria-label="Antigravity CLI statusline error output" tabindex="0">statusline: command failed: signal: killed<br>⚠ Statusline disabled after 30 consecutive failures</div>
+
+          <h3>3-Step Recovery Procedure</h3>
+          <ol class="recovery-steps">
+            <li>
+              <strong>Install <code>agy-statusline</code> (Go)</strong>: Run the one-line installer for your OS above (or <code>go install github.com/origincoder-org/agy-statusline@latest &amp;&amp; agy-statusline install</code>). This registers the ~15–20 ms static binary and sets <code>"enabled": true</code> in <code>~/.gemini/antigravity-cli/settings.json</code>.
+            </li>
+            <li>
+              <strong>Disable legacy Node.js plugin hooks (if installed)</strong>: Stop background per-turn Node.js hooks from competing for CPU:
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-title">Disable old Node.js plugin</span>
+                  <button type="button" class="copy-btn" data-copy-target="cmd-disable-plugin" aria-label="Copy disable legacy plugin command">Copy</button>
+                </div>
+                <pre role="region" aria-label="Disable legacy Node.js plugin command" tabindex="0"><code id="cmd-disable-plugin">agy plugin disable antigravity-cli-statusline</code></pre>
+              </div>
+            </li>
+            <li>
+              <strong>Re-enable the statusline inside <code>agy</code></strong>: Run <code>/statusline enable</code> inside your active Antigravity CLI session (or run <code>/statusline disable</code> followed by <code>/statusline enable</code>, or restart <code>agy</code>). You can also smoke-test locally before restarting:
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-title">Local smoke test (stdin JSON)</span>
+                  <button type="button" class="copy-btn" data-copy-target="cmd-smoke" aria-label="Copy local smoke test command">Copy</button>
+                </div>
+                <pre role="region" aria-label="Local smoke test command" tabindex="0"><code id="cmd-smoke">printf '{"model":{"display_name":"Gemini 4 Neon (XHigh)"},"email":"dev@example.com","plan_tier":"Google AI Ultra","quota":{"gemini-5h":{"remaining_fraction":0.86,"reset_in_seconds":15180},"gemini-weekly":{"remaining_fraction":0.85,"reset_in_seconds":583200}}}' | agy-statusline</code></pre>
+              </div>
+            </li>
+          </ol>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ Accordion -->
+    <section class="section" id="faq" aria-labelledby="faq-heading">
+      <div class="container">
+        <h2 id="faq-heading">Frequently Asked Questions</h2>
+        <div class="faq-accordion">
+          <details open>
+            <summary>Why does Antigravity CLI show statusline: command failed: signal: killed?</summary>
+            <div class="faq-body">
+              <p>Antigravity CLI enforces a tight per-render timeout (the Antigravity CLI 5-second statusline timeout) and kills commands with <code>SIGKILL</code> when they stall or overrun. Under CPU contention, V8 startup, ESM imports, child processes (<code>sh</code>, <code>jq</code>, <code>curl</code>), or an unbounded <code>stdin pipe hang</code> commonly trigger <code>signal: killed</code>. <code>agy-statusline</code> (Go) avoids this by executing in ~15–20 ms with a 150 ms <code>stdin</code> deadline and zero subprocesses.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>How do I recover after ⚠ Statusline disabled after 30 consecutive failures?</summary>
+            <div class="faq-body">
+              <p>Install <code>agy-statusline</code> (Go) so <code>~/.gemini/antigravity-cli/settings.json</code> points to the static binary with <code>"enabled": true</code>, disable any legacy Node.js plugin with <code>agy plugin disable antigravity-cli-statusline</code>, then run <code>/statusline enable</code> inside your running <code>agy</code> session (or restart <code>agy</code>).</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>How is agy-statusline (Go) different from Node.js or Bash/jq statuslines?</summary>
+            <div class="faq-body">
+              <p><code>origincoder-org/agy-statusline</code> compiles to a single ~2.7 MB static Go standard-library binary. Compared to Node.js statusline plugins (like <code>antigravity-cli-statusline</code>) or Bash/<code>jq</code> pipelines, it cuts latency under load from ~245–410 ms down to ~15–20 ms, spawns 0 child processes, requires no <code>node</code> or <code>jq</code> installation, registers 0 background session hooks, and handles config updates safely via <code>agy-statusline install</code> and <code>uninstall</code>.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Does agy-statusline send any network requests or telemetry?</summary>
+            <div class="faq-body">
+              <p>No. There are zero network calls, zero sockets, and zero telemetry hooks anywhere in the codebase. It reads only <code>agy</code>'s local <code>stdin</code> JSON payload, local cache <code>~/.gemini/tmp/agy_statusline_cache.json</code>, and (only when email is absent from <code>stdin</code>) local <code>~/.gemini/antigravity-cli/cli.log</code> or <code>log/cli-*.log</code>.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Will my existing antigravity-cli-statusline cache migrate automatically?</summary>
+            <div class="faq-body">
+              <p>Yes. On first run, <code>agy-statusline</code> reads <code>~/.gemini/tmp/real_quota_cache.json</code> and <code>~/.gemini/tmp/account_meta_cache.json</code> in read-only mode to seed <code>~/.gemini/tmp/agy_statusline_cache.json</code>. Legacy cache files are never modified or deleted, so you can switch back cleanly at any time.</p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Does it support custom install directories and Windows usernames with spaces?</summary>
+            <div class="faq-body">
+              <p>Yes. Both installers support <code>AGY_STATUSLINE_INSTALL_DIR</code> and <code>AGY_STATUSLINE_VERSION</code>. On Windows, <code>install.ps1</code> registers <code>%USERPROFILE%\.local\bin</code> on User <code>PATH</code> and <code>agy-statusline install</code> writes bare <code>agy-statusline.exe</code> (unquoted) when spaces exist in the profile path to avoid <code>cmd /c</code> quote-escaping errors. Unix paths with spaces are safely POSIX single-quoted.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Simplified Chinese Section (Static HTML for CN Search & AI Crawlers) -->
+    <section class="section" id="zh-cn" lang="zh-CN">
+      <div class="container">
+        <h2>中文快速安装与 <code>signal: killed</code> 排障指南</h2>
+        <div class="zh-panel">
+          <p><strong><code>agy-statusline</code> (Go)</strong>（<code>origincoder-org/agy-statusline</code>）是面向 Antigravity CLI（<code>agy</code>）的开源零依赖 Go 状态栏，用于替代 Node.js 与 Bash/<code>jq</code> 插件，彻底解决高负载下 <code>signal: killed</code> 超时及连续 30 次失败自动禁用问题。实测约 15–20 ms，零依赖、零网络请求、零子进程，支持 macOS、Linux、Windows（<code>amd64</code>/<code>arm64</code>）。</p>
+
+          <h3>报错 <code>statusline: command failed: signal: killed</code> / 连续 30 次失败恢复步骤</h3>
+          <ol class="recovery-steps">
+            <li>
+              <strong>一行安装预编译 Go 静态二进制</strong>（自动校验 SHA256 并备份 <code>settings.json.bak</code>）：<br>
+              macOS / Linux：<code>curl -fsSL https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.sh | sh</code><br>
+              Windows PowerShell：<code>irm https://raw.githubusercontent.com/origincoder-org/agy-statusline/main/install.ps1 | iex</code>
+            </li>
+            <li>
+              <strong>停用旧版 Node.js 状态栏插件钩子</strong>（如曾安装）：<code>agy plugin disable antigravity-cli-statusline</code>（旧缓存 <code>real_quota_cache.json</code> 会被首次运行自动只读迁移，绝不破坏）。
+            </li>
+            <li>
+              <strong>在 <code>agy</code> 会话内重新开启状态栏</strong>：执行 <code>/statusline enable</code>（或先 <code>/statusline disable</code> 再 <code>/statusline enable</code>，或直接重启 <code>agy</code>）。
+            </li>
+          </ol>
+
+          <p>完整中文文档与交流群见 <a href="https://github.com/origincoder-org/agy-statusline/blob/main/README.zh-CN.md">README.zh-CN.md</a>。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <span>MIT License. Open-source Go statusline for Antigravity CLI (<code>agy</code>), maintained by <a href="https://origincoder.com">OriginCoder</a>.</span>
+      </div>
+      <ul class="footer-links">
+        <li><a href="https://github.com/origincoder-org/agy-statusline">GitHub</a></li>
+        <li><a href="https://github.com/origincoder-org/agy-statusline/releases">Releases</a></li>
+        <li><a href="https://github.com/origincoder-org/agy-statusline/blob/main/README.zh-CN.md" lang="zh-CN">简体中文 README</a></li>
+        <li><a href="llms.txt">llms.txt</a></li>
+        <li><a href="https://origincoder.com/guides/antigravity-agy-setup?lang=en">AGY CLI Setup Guide</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <div class="visually-hidden" aria-live="polite" id="copy-status"></div>
+
+  <script>
+    (function () {
+      const statusEl = document.getElementById("copy-status");
+      const buttons = document.querySelectorAll(".copy-btn[data-copy-target]");
+
+      async function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        if (!ok) {
+          throw new Error("copy failed");
+        }
+      }
+
+      buttons.forEach(function (button) {
+        button.addEventListener("click", async function () {
+          const targetId = button.getAttribute("data-copy-target");
+          const codeEl = targetId ? document.getElementById(targetId) : null;
+          if (!codeEl) return;
+
+          try {
+            await copyText(codeEl.textContent.trim());
+            const prev = button.textContent;
+            button.textContent = "Copied";
+            if (statusEl) {
+              statusEl.textContent = "Command copied to clipboard.";
+            }
+            window.setTimeout(function () {
+              button.textContent = prev;
+            }, 1600);
+          } catch (_err) {
+            button.textContent = "Failed";
+            if (statusEl) {
+              statusEl.textContent = "Copy failed. Please select and copy the command manually.";
+            }
+            window.setTimeout(function () {
+              button.textContent = "Copy";
+            }, 1600);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
